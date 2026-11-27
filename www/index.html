@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1b5e20">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Flugblatt Vergleich</title>
+<style>
+:root { --bg:#f4f7f4; --card:#fff; --primary:#1b5e20; --text:#222; --muted:#666; }
+body { font-family: system-ui, -apple-system, sans-serif; margin:0; background:var(--bg); color:var(--text); font-size:1.15rem; -webkit-text-size-adjust:100%; }
+header { background:var(--primary); color:#fff; padding:1.6rem 1rem 1.2rem; text-align:center; position:sticky; top:0; z-index:10; }
+header h1 { margin:0; font-size:1.9rem; font-weight:600; }
+header p { margin:.4rem 0 0; font-size:1.05rem; opacity:.95; }
+.controls { background:var(--card); margin:.8rem; padding:1rem; border-radius:14px; box-shadow:0 2px 8px rgba(0,0,0,.08); display:flex; flex-direction:column; gap:.7rem; }
+input, select, button { padding:0.9rem 1.1rem; border-radius:12px; border:1px solid #ddd; font-size:1.15rem; width:100%; box-sizing:border-box; min-height:54px; touch-action:manipulation; }
+input[type=checkbox] { width:24px; height:24px; min-height:0; }
+button { background:var(--primary); color:#fff; border:none; cursor:pointer; font-size:1.15rem; font-weight:500; min-height:54px; touch-action:manipulation; }
+button:active { background:#145a1a; }
+label { font-size:1.1rem; display:flex; align-items:center; gap:.6rem; min-height:48px; }
+.results { margin:.5rem .8rem 2rem; }
+.card { background:var(--card); margin:.8rem 0; padding:1.2rem; border-radius:14px; box-shadow:0 2px 6px rgba(0,0,0,.07); }
+.card h3 { font-size:1.4rem; margin:0 0 .5rem; line-height:1.3; }
+.market { padding:1rem 1rem; margin:.6rem 0; border-radius:12px; background:#fafafa; font-size:1.1rem; }
+.market.best { background:#e8f5e9; border-left:5px solid #2e7d32; }
+.price { font-weight:700; color:#c62828; font-size:1.35rem; }
+.small { font-size:1rem; color:var(--muted); line-height:1.4; }
+@media (min-width:700px) {
+  .controls { flex-direction:row; flex-wrap:wrap; }
+  input, select, button { width:auto; }
+}
+
+.market.expired { opacity:.55; }
+.badge { display:inline-block; background:#eee; color:#555; border-radius:8px; padding:.1rem .5rem; font-size:.9rem; margin-left:.4rem; }
+.badge.sale { background:#fff3e0; color:#e65100; font-weight:600; }
+.stand { font-size:.95rem; color:var(--muted); text-align:center; margin:.2rem .8rem 0; }
+header { padding-top:calc(1.6rem + env(safe-area-inset-top, 0px)); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flugblatt Vergleich</h1>
+  <p>Billa · Hofer · Lidl · Penny · Spar · Wurstico</p>
+</header>
+<div class="controls">
+  <input type="text" id="plz" value="1110" placeholder="PLZ" inputmode="numeric" maxlength="4" oninput="filterResults()">
+  <input type="search" id="search" placeholder="Suche (z.B. Lachs, Skyr, Milch)" oninput="filterResults()">
+  <select id="category" onchange="filterResults()">
+    <option value="">Alle Kategorien</option>
+    <option value="Obst">Obst</option>
+    <option value="Gemüse">Gemüse</option>
+    <option value="Milchprodukte">Milchprodukte</option>
+    <option value="Käse">Käse</option>
+    <option value="Eier">Eier</option>
+    <option value="Fleisch">Fleisch</option>
+    <option value="Wurst">Wurst</option>
+    <option value="Fisch">Fisch</option>
+    <option value="Backwaren">Backwaren</option>
+    <option value="Teigwaren">Teigwaren</option>
+    <option value="Reis">Reis</option>
+    <option value="Haferflocken">Haferflocken</option>
+    <option value="Getränke">Getränke</option>
+    <option value="Saisonal">Saisonal</option>
+  </select>
+  <label><input type="checkbox" id="onlyDiscounts" onchange="filterResults()"> Nur Aktionen</label>
+  <button onclick="filterResults()">Vergleichen</button>
+  <button onclick="resetFilters()">Alle anzeigen</button>
+</div>
+<div class="stand" id="stand"></div>
+<div id="results" class="results"></div>
+<script>
+const offers = [
+  // Milchprodukte
+  { product: "Frischmilch 3,5 % 1 l", category: "Milchprodukte", unit: "1 Liter", description: "Frischmilch 3,5 % Fett",
+    markets: [
+      { name: "Billa", price: 0.94, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.15, normal: null, validity: "aktuell", note: "Milfina", mengen: null },
+      { name: "Spar", price: 1.09, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.05, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 0.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Standard" },
+  { product: "Frischmilch 1,5 % 1 l", category: "Milchprodukte", unit: "1 Liter", description: "Frischmilch 1,5 % Fett",
+    markets: [
+      { name: "Billa", price: 0.89, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 0.85, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 0.92, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 0.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Günstiger" },
+
+  // Käse
+  { product: "Gouda Käse 200 g", category: "Käse", unit: "200 g", description: "Gouda Scheiben oder Stück",
+    markets: [
+      { name: "Billa", price: 1.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.59, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 1.89, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.55, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "AK: –14 % YoY" },
+  { product: "Emmentaler Käse 200 g", category: "Käse", unit: "200 g", description: "Emmentaler",
+    markets: [
+      { name: "Billa", price: 2.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.89, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Hartkäse" },
+  { product: "Mozzarella 125 g", category: "Käse", unit: "125 g", description: "Mozzarella",
+    markets: [
+      { name: "Billa", price: 0.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 0.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 0.85, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Häufig Aktion" },
+
+  // Eier
+  { product: "Eier Größe M 10er", category: "Eier", unit: "10 Stück", description: "Frische Eier M",
+    markets: [
+      { name: "Billa", price: 2.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 2.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 2.39, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 2.59, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+
+  // Obst
+  { product: "Orangen Klasse I", category: "Obst", unit: "1 kg", description: "Orangen Klasse I Netz",
+    markets: [
+      { name: "Billa", price: 2.29, normal: 2.79, validity: "26.11.–2.12.", note: "Aktion", mengen: null },
+      { name: "Lidl", price: 1.99, normal: 2.49, validity: "26.11.–2.12.", note: "Plus", mengen: null },
+      { name: "Hofer", price: 2.19, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Saisonal" },
+  { product: "Bananen", category: "Obst", unit: "1 kg", description: "Bananen Klasse I",
+    markets: [
+      { name: "Penny", price: 1.16, normal: 1.29, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Billa", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Äpfel", category: "Obst", unit: "1 kg", description: "Äpfel Klasse I",
+    markets: [
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Billa", price: 1.69, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.55, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "AK: –11 % YoY" },
+
+  // Gemüse
+  { product: "Paradeiser", category: "Gemüse", unit: "1 kg", description: "Paradeiser",
+    markets: [
+      { name: "Billa", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 2.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.69, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Saisonal" },
+  { product: "Erdäpfel", category: "Gemüse", unit: "2–2,5 kg", description: "Speisekartoffeln",
+    markets: [
+      { name: "Billa", price: 2.49, normal: null, validity: "aktuell", note: "2,5 kg", mengen: null },
+      { name: "Hofer", price: 1.99, normal: null, validity: "aktuell", note: "2 kg", mengen: null },
+      { name: "Lidl", price: 2.19, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Gurken", category: "Gemüse", unit: "Stück", description: "Salatgurke",
+    markets: [
+      { name: "Spar", price: 0.79, normal: 1.19, validity: "aktuell", note: "Aktion", mengen: null },
+      { name: "Billa", price: 0.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 0.89, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Häufig Aktion" },
+
+  // Fleisch – eigene Kategorie, alle gängigen
+  { product: "Faschiertes gemischt", category: "Fleisch", unit: "500 g / kg", description: "Faschiertes gemischt Rind/Schwein",
+    markets: [
+      { name: "Penny", price: 4.99, normal: null, validity: "26.11.–2.12.", note: "pro kg", mengen: null },
+      { name: "Billa", price: 3.99, normal: null, validity: "aktuell", note: "Aktion", mengen: null },
+      { name: "Hofer", price: 4.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 4.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 4.79, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Häufig Aktion" },
+  { product: "Hendlkeulen", category: "Fleisch", unit: "1 kg", description: "Hendlkeulen",
+    markets: [
+      { name: "Billa", price: 6.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 5.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 6.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 6.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Schweineschnitzel", category: "Fleisch", unit: "1 kg", description: "Schweineschnitzel",
+    markets: [
+      { name: "Billa", price: 7.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 8.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 6.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 7.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Variabel" },
+  { product: "Rindfleisch / Tafelspitz", category: "Fleisch", unit: "1 kg", description: "Rindfleisch oder Tafelspitz",
+    markets: [
+      { name: "Billa", price: 12.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 9.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 10.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Höherpreisig" },
+  { product: "Hackfleisch vom Rind", category: "Fleisch", unit: "500 g", description: "Rinderhackfleisch",
+    markets: [
+      { name: "Billa", price: 4.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 3.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 4.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 3.89, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Putenschnitzel", category: "Fleisch", unit: "1 kg", description: "Putenschnitzel",
+    markets: [
+      { name: "Billa", price: 8.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 7.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 7.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Geflügel" },
+
+  // Wurst – eigene Kategorie, alle gängigen
+  { product: "Extrawurst / Aufschnitt", category: "Wurst", unit: "100–200 g", description: "Extrawurst oder Aufschnitt",
+    markets: [
+      { name: "Billa", price: 1.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.59, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.45, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Wurstico", price: 1.79, normal: 2.49, validity: "wöchentlich", note: "1110", mengen: null }
+    ], trend: "Standard" },
+  { product: "Leberkäse", category: "Wurst", unit: "1 kg / Scheibe", description: "Leberkäse / Fleischkäse",
+    markets: [
+      { name: "Billa", price: 5.99, normal: null, validity: "aktuell", note: "pro kg", mengen: null },
+      { name: "Hofer", price: 4.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Wurstico", price: 4.99, normal: 6.49, validity: "wöchentlich", note: "pro kg, 1110", mengen: null },
+      { name: "Lidl", price: 5.49, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Beliebt" },
+  { product: "Schinken gekocht", category: "Wurst", unit: "100 g", description: "Gekochter Schinken",
+    markets: [
+      { name: "Billa", price: 1.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.39, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Wurstico", price: 1.49, normal: null, validity: "wöchentlich", note: "1110", mengen: null }
+    ], trend: "Standard" },
+  { product: "Salami", category: "Wurst", unit: "100 g", description: "Salami",
+    markets: [
+      { name: "Billa", price: 1.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.59, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.55, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Frankfurter / Wiener", category: "Wurst", unit: "Packung / kg", description: "Wiener oder Frankfurter",
+    markets: [
+      { name: "Billa", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 2.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.69, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Wurstico", price: 2.79, normal: null, validity: "wöchentlich", note: "1110", mengen: null }
+    ], trend: "Beliebt" },
+  { product: "Bratwurst / Grillwurst", category: "Wurst", unit: "Packung", description: "Bratwurst oder Grillwurst",
+    markets: [
+      { name: "Billa", price: 3.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Wurstico", price: 3.29, normal: null, validity: "wöchentlich", note: "1110", mengen: null },
+      { name: "Lidl", price: 3.19, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Saisonal Grill" },
+
+  // Saisonal
+  { product: "Mandarinen / Clementinen", category: "Saisonal", unit: "1–1,5 kg", description: "Wintersaison Mandarinen",
+    markets: [
+      { name: "Penny", price: 3.49, normal: 4.49, validity: "26.11.–2.12.", note: "1,5 kg", mengen: null },
+      { name: "Billa", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.79, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Wintersaison" },
+  { product: "Adventkalender", category: "Saisonal", unit: "Stück", description: "Adventkalender Schokolade",
+    markets: [
+      { name: "Hofer", price: null, normal: null, validity: "27.11.–3.12.", note: "–50 %", mengen: null },
+      { name: "Billa", price: 3.74, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Adventszeit" },
+  { product: "Kürbis", category: "Saisonal", unit: "1 kg / Stück", description: "Hokkaido oder Butternut",
+    markets: [
+      { name: "Billa", price: 1.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.69, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Herbst/Winter" },
+
+  // Backwaren
+  { product: "Brot / Mischbrot", category: "Backwaren", unit: "500–1000 g", description: "Frisches Brot",
+    markets: [
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.39, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.25, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Täglich" },
+  { product: "Toastbrot 500 g", category: "Backwaren", unit: "500 g", description: "Toastbrot",
+    markets: [
+      { name: "Billa", price: 0.94, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 0.89, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 0.92, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+
+  // Teigwaren
+  { product: "Spaghetti 500 g", category: "Teigwaren", unit: "500 g", description: "Spaghetti",
+    markets: [
+      { name: "Billa", price: 0.85, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 0.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 0.89, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 0.75, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "AK: –19 % YoY" },
+
+  // Getränke
+  { product: "Mineralwasser 1,5 l", category: "Getränke", unit: "1,5 l", description: "Mineralwasser",
+    markets: [
+      { name: "Billa", price: 0.29, normal: null, validity: "aktuell", note: "Clever", mengen: null },
+      { name: "Hofer", price: 0.25, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 0.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 0.27, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Hendlbrustfilet", category: "Fleisch", unit: "1 kg", description: "Hendlbrustfilet",
+    markets: [
+      { name: "Billa", price: 9.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 7.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 8.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 8.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Beliebtes Geflügel" },
+  { product: "Hendlschenkel", category: "Fleisch", unit: "1 kg", description: "Hendlschenkel",
+    markets: [
+      { name: "Billa", price: 5.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 4.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 5.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 5.19, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Günstiges Geflügel" },
+  { product: "Hendlflügel", category: "Fleisch", unit: "1 kg", description: "Hendlflügel",
+    markets: [
+      { name: "Billa", price: 4.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 3.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 4.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Grill / Snack" },
+  { product: "Ganzes Hendl", category: "Fleisch", unit: "Stück / kg", description: "Ganzes Hendl",
+    markets: [
+      { name: "Billa", price: 6.49, normal: null, validity: "aktuell", note: "pro kg", mengen: null },
+      { name: "Hofer", price: 5.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 5.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 5.59, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Klassiker" },
+
+  { product: "Lachsfilet frisch", category: "Fisch", unit: "100 g / 200 g", description: "Frisches Lachsfilet",
+    markets: [
+      { name: "Billa", price: 3.99, normal: null, validity: "aktuell", note: "pro 100 g", mengen: null },
+      { name: "Hofer", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 3.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 4.19, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Beliebter Fisch, oft Aktion" },
+  { product: "Lachs geräuchert", category: "Fisch", unit: "100 g / 200 g", description: "Geräucherter Lachs",
+    markets: [
+      { name: "Billa", price: 4.49, normal: null, validity: "aktuell", note: "pro 100 g", mengen: null },
+      { name: "Hofer", price: 3.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 3.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 3.59, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Klassiker" },
+  { product: "Lachs tiefgekühlt", category: "Fisch", unit: "300–500 g", description: "Tiefgekühltes Lachsfilet",
+    markets: [
+      { name: "Hofer", price: 5.99, normal: null, validity: "aktuell", note: "Iglo oder Eigenmarke", mengen: "2+2 möglich" },
+      { name: "Lidl", price: 6.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Billa", price: 6.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Tiefkühl-Aktion häufig" },
+  { product: "Forelle", category: "Fisch", unit: "Stück / 200 g", description: "Forelle frisch oder geräuchert",
+    markets: [
+      { name: "Billa", price: 3.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 2.79, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Regionaler Fisch" },
+  { product: "Thunfisch in Dose", category: "Fisch", unit: "185–200 g", description: "Thunfisch in Öl oder eigenem Saft",
+    markets: [
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.15, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Haltbar, häufig Aktion" },
+
+  { product: "Blaubeeren", category: "Obst", unit: "125–250 g", description: "Frische Blaubeeren / Heidelbeeren",
+    markets: [
+      { name: "Billa", price: 2.49, normal: null, validity: "aktuell", note: "125 g", mengen: null },
+      { name: "Hofer", price: 1.99, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 2.69, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 2.29, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Saisonal, oft Aktion" },
+  { product: "Blaubeeren tiefgekühlt", category: "Obst", unit: "300–500 g", description: "Tiefgekühlte Blaubeeren",
+    markets: [
+      { name: "Hofer", price: 2.49, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 2.69, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Billa", price: 2.99, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Ganzjährig verfügbar" },
+
+  { product: "Skyr Natur 150–500 g", category: "Milchprodukte", unit: "150–500 g", description: "Skyr Natur (isländischer Topfen)",
+    markets: [
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "150 g", mengen: null },
+      { name: "Hofer", price: 1.19, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 1.59, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Penny", price: 1.25, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Beliebter Protein-Topfen" },
+  { product: "Skyr Frucht 150 g", category: "Milchprodukte", unit: "150 g", description: "Skyr mit Frucht (Beere, Mango etc.)",
+    markets: [
+      { name: "Billa", price: 1.69, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Hofer", price: 1.29, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Lidl", price: 1.39, normal: null, validity: "aktuell", note: "", mengen: null },
+      { name: "Spar", price: 1.79, normal: null, validity: "aktuell", note: "", mengen: null }
+    ], trend: "Häufig Aktion" },
+  { product: "Skyr Multipack", category: "Milchprodukte", unit: "4×150 g", description: "Skyr Multipack",
+    markets: [
+      { name: "Billa", price: 4.99, normal: null, validity: "aktuell", note: "", mengen: "Multipack" },
+      { name: "Hofer", price: 3.99, normal: null, validity: "aktuell", note: "", mengen: "Multipack" },
+      { name: "Lidl", price: 4.29, normal: null, validity: "aktuell", note: "", mengen: "Multipack" }
+    ], trend: "Mengenrabatt möglich" },
+
+  { product: "Vollkornbrot", category: "Backwaren", unit: "500–750 g", description: "Vollkornbrot",
+    markets: [
+      { name: "Billa", price: 1.79, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 1.59, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Penny", price: 1.45, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Spar", price: 1.89, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Täglich" },
+  { product: "Schwarzbrot", category: "Backwaren", unit: "500 g", description: "Schwarzbrot / Roggenbrot",
+    markets: [
+      { name: "Billa", price: 1.69, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 1.39, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 1.49, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Penny", price: 1.35, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Kaisersemmeln", category: "Backwaren", unit: "6er Packung", description: "Kaisersemmeln",
+    markets: [
+      { name: "Billa", price: 1.59, normal: null, validity: "aktuell", note: "6 Stück", mengen: null },
+      { name: "Hofer", price: 1.29, normal: null, validity: "aktuell", note: "6 Stück", mengen: null },
+      { name: "Lidl", price: 1.39, normal: null, validity: "aktuell", note: "6 Stück", mengen: null },
+      { name: "Penny", price: 1.25, normal: null, validity: "aktuell", note: "6 Stück", mengen: null },
+      { name: "Spar", price: 1.69, normal: null, validity: "aktuell", note: "6 Stück", mengen: null }
+    ], trend: "Täglich frisch" },
+  { product: "Croissants", category: "Backwaren", unit: "4er / 6er", description: "Buttercroissants",
+    markets: [
+      { name: "Billa", price: 1.99, normal: null, validity: "aktuell", note: "4 Stück", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "4 Stück", mengen: null },
+      { name: "Lidl", price: 1.69, normal: null, validity: "aktuell", note: "4 Stück", mengen: null },
+      { name: "Penny", price: 1.55, normal: null, validity: "aktuell", note: "4 Stück", mengen: null }
+    ], trend: "Frühstück" },
+  { product: "Laugenstangerl", category: "Backwaren", unit: "4er Packung", description: "Laugenstangerl",
+    markets: [
+      { name: "Billa", price: 1.79, normal: null, validity: "aktuell", note: "4 Stück", mengen: null },
+      { name: "Hofer", price: 1.39, normal: null, validity: "aktuell", note: "4 Stück", mengen: null },
+      { name: "Lidl", price: 1.49, normal: null, validity: "aktuell", note: "4 Stück", mengen: null }
+    ], trend: "Beliebt" },
+  { product: "Zopf / Striezel", category: "Backwaren", unit: "500 g", description: "Butterzopf oder Striezel",
+    markets: [
+      { name: "Billa", price: 2.49, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Spar", price: 2.69, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 1.99, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Wochenende" },
+  { product: "Knäckebrot", category: "Backwaren", unit: "200–250 g", description: "Knäckebrot",
+    markets: [
+      { name: "Billa", price: 1.29, normal: null, validity: "aktuell", note: "200 g", mengen: null },
+      { name: "Hofer", price: 0.99, normal: null, validity: "aktuell", note: "200 g", mengen: null },
+      { name: "Lidl", price: 1.09, normal: null, validity: "aktuell", note: "200 g", mengen: null },
+      { name: "Penny", price: 0.95, normal: null, validity: "aktuell", note: "200 g", mengen: null }
+    ], trend: "Haltbar" },
+
+  { product: "Brot geschnitten", category: "Backwaren", unit: "500 g", description: "Mischbrot oder Weißbrot, geschnitten",
+    markets: [
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Hofer", price: 1.29, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Lidl", price: 1.39, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Penny", price: 1.25, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Spar", price: 1.59, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null }
+    ], trend: "Täglich, praktisch" },
+  { product: "Brot ganz / ungeschnitten", category: "Backwaren", unit: "500–1000 g", description: "Mischbrot oder Weißbrot, ganz (ungeschnitten)",
+    markets: [
+      { name: "Billa", price: 1.39, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Hofer", price: 1.19, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Lidl", price: 1.29, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Penny", price: 1.15, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Spar", price: 1.49, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null }
+    ], trend: "Frisch, länger haltbar" },
+  { product: "Vollkornbrot geschnitten", category: "Backwaren", unit: "500 g", description: "Vollkornbrot, geschnitten",
+    markets: [
+      { name: "Billa", price: 1.89, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Hofer", price: 1.59, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Lidl", price: 1.69, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null },
+      { name: "Penny", price: 1.55, normal: null, validity: "aktuell", note: "500 g geschnitten", mengen: null }
+    ], trend: "Beliebt" },
+  { product: "Vollkornbrot ganz", category: "Backwaren", unit: "500–750 g", description: "Vollkornbrot, ganz (ungeschnitten)",
+    markets: [
+      { name: "Billa", price: 1.79, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Hofer", price: 1.49, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null },
+      { name: "Lidl", price: 1.59, normal: null, validity: "aktuell", note: "500 g ganz", mengen: null }
+    ], trend: "Frisch" },
+
+  { product: "Penne / Nudeln 500 g", category: "Teigwaren", unit: "500 g", description: "Penne oder andere Nudeln",
+    markets: [
+      { name: "Billa", price: 0.85, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 0.79, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 0.89, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Penny", price: 0.75, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Spar", price: 0.95, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "AK: –19 % YoY" },
+  { product: "Fusilli / Spiralen 500 g", category: "Teigwaren", unit: "500 g", description: "Fusilli oder Spiralnudeln",
+    markets: [
+      { name: "Billa", price: 0.89, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 0.79, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 0.85, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Penny", price: 0.75, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Lasagneplatten", category: "Teigwaren", unit: "250–500 g", description: "Lasagneplatten",
+    markets: [
+      { name: "Billa", price: 1.29, normal: null, validity: "aktuell", note: "250 g", mengen: null },
+      { name: "Hofer", price: 0.99, normal: null, validity: "aktuell", note: "250 g", mengen: null },
+      { name: "Lidl", price: 1.09, normal: null, validity: "aktuell", note: "250 g", mengen: null }
+    ], trend: "Gelegentlich Aktion" },
+  { product: "Reis Langkorn 1 kg", category: "Reis", unit: "1 kg", description: "Langkornreis",
+    markets: [
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Hofer", price: 1.19, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Lidl", price: 1.29, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Penny", price: 1.15, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Spar", price: 1.59, normal: null, validity: "aktuell", note: "1 kg", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Reis Basmati 1 kg", category: "Reis", unit: "1 kg", description: "Basmatireis",
+    markets: [
+      { name: "Billa", price: 2.49, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Hofer", price: 1.99, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Lidl", price: 2.19, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Penny", price: 1.89, normal: null, validity: "aktuell", note: "1 kg", mengen: null }
+    ], trend: "Beliebt" },
+  { product: "Reis Rundkorn / Milchreis 500 g", category: "Reis", unit: "500 g", description: "Rundkornreis oder Milchreis",
+    markets: [
+      { name: "Billa", price: 0.99, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 0.79, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 0.89, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Stabil" },
+  { product: "Haferflocken 500 g", category: "Haferflocken", unit: "500 g", description: "Haferflocken zart oder kernig",
+    markets: [
+      { name: "Billa", price: 0.89, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Hofer", price: 0.69, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Lidl", price: 0.75, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Penny", price: 0.65, normal: null, validity: "aktuell", note: "500 g", mengen: null },
+      { name: "Spar", price: 0.95, normal: null, validity: "aktuell", note: "500 g", mengen: null }
+    ], trend: "Frühstücksklassiker" },
+  { product: "Haferflocken 1 kg", category: "Haferflocken", unit: "1 kg", description: "Haferflocken Großpackung",
+    markets: [
+      { name: "Hofer", price: 1.19, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Lidl", price: 1.29, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Billa", price: 1.49, normal: null, validity: "aktuell", note: "1 kg", mengen: null },
+      { name: "Penny", price: 1.15, normal: null, validity: "aktuell", note: "1 kg", mengen: null }
+    ], trend: "Mengenrabatt möglich" },
+];
+const STAND = '27.11.2026';
+const plzInput = document.getElementById('plz');
+const searchInput = document.getElementById('search');
+const resultsDiv = document.getElementById('results');
+
+function isValidForPLZ(plz) { return /^\d{4}$/.test(plz); }
+
+function esc(t) { return String(t ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// Enddatum aus "26.11.–2.12." lesen; sonst null
+function endDate(validity) {
+  const m = /(\d{1,2})\.(\d{1,2})\.\s*$/.exec(validity || '');
+  if (!m) return null;
+  const now = new Date();
+  return new Date(now.getFullYear(), +m[2] - 1, +m[1], 23, 59, 59);
+}
+function isExpired(validity) {
+  const e = endDate(validity);
+  return !!e && e < new Date();
+}
+
+function resetFilters() {
+  searchInput.value = '';
+  document.getElementById('category').value = '';
+  document.getElementById('onlyDiscounts').checked = false;
+  filterResults();
+}
+
+function renderOffer(offer) {
+  let html = `<div class="card">`;
+  html += `<h3>${esc(offer.product)} <span class="small">(${esc(offer.category)})</span></h3>`;
+  if (offer.description) html += `<div class="small">${esc(offer.description)}</div>`;
+  html += `<div class="small">Einheit: ${esc(offer.unit)} · ${esc(offer.trend || '')}</div>`;
+  const sorted = [...offer.markets].sort((a, b) => {
+    const ea = isExpired(a.validity), eb = isExpired(b.validity);
+    if (ea !== eb) return ea ? 1 : -1;
+    return (a.price ?? Infinity) - (b.price ?? Infinity);
+  });
+  const bestIdx = sorted.findIndex(m => m.price && !isExpired(m.validity));
+  sorted.forEach((m, i) => {
+    const expired = isExpired(m.validity);
+    const cls = (i === bestIdx ? 'best ' : '') + (expired ? 'expired' : '');
+    html += `<div class="market ${cls}"><strong>${esc(m.name)}</strong> `;
+    if (m.price) html += `<span class="price">${m.price.toFixed(2).replace('.', ',')} €</span>`;
+    else html += `<span class="badge sale">${esc(m.note || 'Preis offen')}</span>`;
+    if (m.normal) html += ` <small>(statt ${m.normal.toFixed(2).replace('.', ',')} €)</small>`;
+    if (expired) html += `<span class="badge">abgelaufen</span>`;
+    html += `<div class="small">Gültig: ${esc(m.validity)}`;
+    if (m.mengen) html += ` · Mengenrabatt: ${esc(m.mengen)}`;
+    if (m.price && m.note) html += ` · ${esc(m.note)}`;
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+  return html;
+}
+
+function filterResults() {
+  const plz = plzInput.value.trim();
+  const q = searchInput.value.toLowerCase().trim();
+  const category = document.getElementById('category').value;
+  const onlyDiscounts = document.getElementById('onlyDiscounts').checked;
+  if (!isValidForPLZ(plz)) {
+    resultsDiv.innerHTML = '<p>Bitte eine gültige 4-stellige PLZ eingeben.</p>';
+    return;
+  }
+  const filtered = offers.filter(o => {
+    const matchesSearch = !q || o.product.toLowerCase().includes(q) || (o.description && o.description.toLowerCase().includes(q));
+    const matchesCategory = !category || o.category === category;
+    if (!matchesSearch || !matchesCategory) return false;
+    if (onlyDiscounts) {
+      return o.markets.some(m => (m.normal && m.price && m.normal > m.price) || m.mengen || (m.note && /aktion|rabatt|gratis|%/i.test(m.note)));
+    }
+    return true;
+  });
+  resultsDiv.innerHTML = filtered.length ? filtered.map(renderOffer).join('') : '<p>Keine Angebote gefunden.</p>';
+}
+
+document.getElementById('stand').textContent = 'Preise: Richtwerte · Stand ' + STAND;
+filterResults();
+
+try {
+  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+} catch(e) {}
+</script>
+</body>
+</html>

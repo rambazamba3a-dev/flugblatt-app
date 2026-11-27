@@ -1,0 +1,6 @@
+{
+  "appId": "at.flugblatt.vergleich",
+  "appName": "Flugblatt Vergleich",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
